@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>meas2</title>
+<style>html,body{margin:0;padding:0;background:#111}
+#stage{position:absolute;left:-4000px;top:0;width:1600px;height:900px}
+#diag{position:fixed;left:0;top:0;color:#0f0;font:11px monospace;background:#000;z-index:5;white-space:pre-wrap;width:100%}
+</style></head>
+<body>
+<canvas id="stage"></canvas>
+<pre id="diag">…</pre>
+<script src="../js/assets.js"></script>
+<script src="../js/scene.js"></script>
+<script src="../js/ascii.js"></script>
+<script>
+var cv = document.getElementById('stage');
+var a = new TVG_ASCII.Ascii(cv);
+
+function reg(canvas, test, rx0, ry0, rx1, ry1) {
+  var w = canvas.width, h = canvas.height;
+  var c = canvas.getContext('2d', { willReadFrequently: true });
+  var d = c.getImageData(0, 0, w, h).data;
+  var X0 = Math.round(rx0 * w), X1 = Math.round(rx1 * w);
+  var Y0 = Math.round(ry0 * h), Y1 = Math.round(ry1 * h);
+  var n = 0, x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+  for (var y = Y0; y < Y1; y++) for (var x = X0; x < X1; x++) {
+    var p = (y * w + x) * 4;
+    if (test(d[p], d[p + 1], d[p + 2])) {
+      n++;
+      if (x < x0) x0 = x; if (x > x1) x1 = x;
+      if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+  }
+  if (!n) return null;
+  return { n: n, x: +(x0 / w).toFixed(3), y: +(y0 / h).toFixed(3), x2: +(x1 / w).toFixed(3), y2: +(y1 / h).toFixed(3), w: +((x1 - x0) / w).toFixed(3), h: +((y1 - y0) / h).toFixed(3) };
+}
+
+var LABEL = function (r, g, b) { return r > 85 && g < 62 && b < 78 && Math.abs(g - b) < 38; };
+var WHITE = function (r, g, b) { return r > 150 && g > 150 && b > 150; };
+
+var refImg = new Image();
+var refCanvas = document.createElement('canvas');
+var sceneReady = false, refReady = false;
+
+function go() {
+  if (!sceneReady || !refReady) return;
+  a.time = 0; a.angle = 0; a.glitch = null; a.glitchCooldown = 9999;
+  a.render(0, false);
+  refCanvas.width = refImg.naturalWidth; refCanvas.height = refImg.naturalHeight;
+  refCanvas.getContext('2d').drawImage(refImg, 0, 0);
+  var out = {
+    mine: { label: reg(cv, LABEL, 0, 0.2, 0.5, 0.9), ring: reg(cv, WHITE, 0, 0, 0.55, 1) },
+    ref: { label: reg(refCanvas, LABEL, 0, 0.2, 0.5, 0.9), ring: reg(refCanvas, WHITE, 0, 0, 0.55, 1) }
+  };
+  document.getElementById('diag').textContent = JSON.stringify(out, null, 1);
+  document.title = 'ready';
+}
+refImg.onload = function () { refReady = true; go(); };
+refImg.src = 'refs.png';
+TVG_SCENE.load(function () { sceneReady = true; go(); });
+</script>
+</body>
+</html>

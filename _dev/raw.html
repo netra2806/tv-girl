@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>raw</title>
+<style>html,body{margin:0;padding:0;background:#000;overflow:hidden}
+#stage{display:block;width:1600px;height:900px}</style></head>
+<body>
+<canvas id="stage"></canvas>
+<script src="../js/assets.js"></script>
+<script src="../js/scene.js"></script>
+<script>
+var cv = document.getElementById('stage');
+cv.width = 1600; cv.height = 900;
+var ctx = cv.getContext('2d');
+TVG_SCENE.load(function () {
+  var f = TVG_SCENE.fit(1600, 900);
+  ctx.setTransform(f.scale, 0, 0, f.scale, f.ox, f.oy);
+  TVG_SCENE.draw(ctx, 0);
+  document.title = 'ready';
+});
+</script>
+</body>
+</html>

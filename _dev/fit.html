@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>fit</title>
+<style>html,body{margin:0;padding:0;background:#111}
+#diag{position:fixed;left:0;top:0;color:#0f0;font:11px monospace;background:#000;z-index:5;white-space:pre-wrap;width:100%}
+</style></head>
+<body>
+<pre id="diag">…</pre>
+<script src="../js/assets.js"></script>
+<script>
+var PINK = function (r, g, b) { return r > 120 && b > 70 && g < r - 40; };
+var LABEL = function (r, g, b) { return r > 85 && g < 62 && b < 78 && Math.abs(g - b) < 38; };
+
+function loadImg(src) {
+  return new Promise(function (res, rej) {
+    var i = new Image(); i.onload = function () { res(i); }; i.onerror = rej; i.src = src;
+  });
+}
+function grab(img) {
+  var cv = document.createElement('canvas');
+  cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+  var c = cv.getContext('2d', { willReadFrequently: true });
+  c.drawImage(img, 0, 0);
+  return { w: cv.width, h: cv.height, d: c.getImageData(0, 0, cv.width, cv.height).data };
+}
+function mask(P, test, x0, x1) {
+  var m = new Uint8Array(P.w * P.h), n = 0, sx = 0, sy = 0;
+  x0 = x0 || 0; x1 = x1 === undefined ? P.w : x1;
+  for (var y = 0; y < P.h; y++) for (var x = x0; x < x1; x++) {
+    var p = (y * P.w + x) * 4;
+    if (test(P.d[p], P.d[p + 1], P.d[p + 2])) { m[y * P.w + x] = 1; n++; sx += x; sy += y; }
+  }
+  return { m: m, n: n, cx: n ? sx / n : 0, cy: n ? sy / n : 0 };
+}
+
+Promise.all([
+  loadImg('../assets/couple.jpg'),
+  loadImg('../assets/vinyl.jpg'),
+  loadImg('refs.png')
+]).then(function (imgs) {
+  var src = grab(imgs[0]), vin = grab(imgs[1]), ref = grab(imgs[2]);
+  /* reference is 1672x941 in the original; renormalise to that frame */
+  var RX = 1672 / ref.w, RY = 941 / ref.h;
+
+  var srcPink = mask(src, PINK);
+  var refPink = mask(ref, PINK);
+  /* ref pink centroid normalised to the 1672x941 frame */
+  var rpcx = refPink.cx * RX, rpcy = refPink.cy * RY;
+
+  var G = 4; /* grid cell size in ref pixels */
+  var gw = Math.ceil(1672 / G), gh = Math.ceil(941 / G);
+  var refGrid = new Uint8Array(gw * gh);
+  for (var y = 0; y < ref.h; y++) for (var x = 0; x < ref.w; x++) {
+    if (refPink.m[y * ref.w + x]) refGrid[(Math.floor(y * RY / G)) * gw + Math.floor(x * RX / G)] = 1;
+  }
+  var refCount = 0; for (var i = 0; i < refGrid.length; i++) refCount += refGrid[i];
+
+  /* ---- search the couple scale ---- */
+  var list = [];
+  for (var y2 = 0; y2 < src.h; y2++) for (var x2 = 0; x2 < src.w; x2++) {
+    if (srcPink.m[y2 * src.w + x2]) list.push(x2, y2);
+  }
+  var best = null;
+  for (var s = 1.00; s <= 2.20; s += 0.01) {
+    var X = rpcx - srcPink.cx * s, Y = rpcy - srcPink.cy * s;
+    var g = new Uint8Array(gw * gh), gn = 0, inter = 0;
+    for (var k = 0; k < list.length; k += 2) {
+      var gx = Math.floor((X + list[k] * s) / G), gy = Math.floor((Y + list[k + 1] * s) / G);
+      if (gx < 0 || gy < 0 || gx >= gw || gy >= gh) continue;
+      var idx = gy * gw + gx;
+      if (!g[idx]) { g[idx] = 1; gn++; if (refGrid[idx]) inter++; }
+    }
+    var iou = inter / (gn + refCount - inter);
+    if (!best || iou > best.iou) best = { iou: iou, s: s, X: X, Y: Y };
+  }
+
+  /* ---- search the vinyl scale using the label mask ---- */
+  var srcLab = mask(vin, LABEL, 0, vin.w);
+  var refLab = mask(ref, LABEL, 0, Math.round(ref.w * 0.45));
+  var rlcx = refLab.cx * RX, rlcy = refLab.cy * RY;
+  var refLabGrid = new Uint8Array(541 * 361);
+  var lgw = 541;
+  for (var yy = 0; yy < ref.h; yy++) for (var xx = 0; xx < Math.round(ref.w * 0.45); xx++) {
+    if (refLab.m[yy * ref.w + xx]) refLabGrid[Math.floor((yy * RY) / 2.6) * lgw + Math.floor((xx * RX) / 2.6)] = 1;
+  }
+  var refLabCount = 0; for (var q = 0; q < refLabGrid.length; q++) refLabCount += refLabGrid[q];
+
+  var list2 = [];
+  for (var y3 = 0; y3 < vin.h; y3++) for (var x3 = 0; x3 < vin.w; x3++) {
+    if (srcLab.m[y3 * vin.w + x3]) list2.push(x3, y3);
+  }
+  var bestV = null;
+  for (var sv = 0.80; sv <= 1.60; sv += 0.01) {
+    var VX = rlcx - srcLab.cx * sv, VY = rlcy - srcLab.cy * sv;
+    var gv = new Uint8Array(541 * 361), gvn = 0, interv = 0;
+    for (var k2 = 0; k2 < list2.length; k2 += 2) {
+      var vgx = Math.floor((VX + list2[k2] * sv) / 2.6), vgy = Math.floor((VY + list2[k2 + 1] * sv) / 2.6);
+      if (vgx < 0 || vgy < 0 || vgx >= 541 || vgy >= 361) continue;
+      var idx2 = vgy * 541 + vgx;
+      if (!gv[idx2]) { gv[idx2] = 1; gvn++; if (refLabGrid[idx2]) interv++; }
+    }
+    var iouv = interv / (gvn + refLabCount - interv);
+    if (!bestV || iouv > bestV.iou) bestV = { iou: iouv, s: sv, X: VX, Y: VY };
+  }
+
+  document.getElementById('diag').textContent = JSON.stringify({
+    srcPink: { cx: srcPink.cx, cy: srcPink.cy, n: srcPink.n },
+    refPink: { cx: rpcx, cy: rpcy, n: refPink.n },
+    coupleBest: { iou: +best.iou.toFixed(3), scale: +best.s.toFixed(3), X: +best.X.toFixed(1), Y: +best.Y.toFixed(1) },
+    coupleScaleTo1600: +(best.s * 1600 / 1672).toFixed(3),
+    coupleXYin1600: [+(best.X * 1600 / 1672).toFixed(1), +(best.Y * 900 / 941).toFixed(1)],
+    vinylLabelBest: { iou: +bestV.iou.toFixed(3), scale: +bestV.s.toFixed(3), X: +bestV.X.toFixed(1), Y: +bestV.Y.toFixed(1) },
+    vinylCenterIn1600: [+((bestV.X + srcLab.cx * sv) * 1600 / 1672).toFixed(1), 0]
+  }, null, 1);
+  document.title = 'ready';
+}).catch(function (e) { document.getElementById('diag').textContent = 'ERR ' + e; });
+</script>
+</body>
+</html>

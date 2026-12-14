@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>meas3</title>
+<style>
+html,body{margin:0;padding:0;background:#111;overflow:hidden}
+#diag{position:fixed;left:0;top:0;color:#0f0;font:11px monospace;background:#000;z-index:5;max-width:1000px;white-space:pre-wrap}
+</style></head>
+<body>
+<pre id="diag">…</pre>
+<script src="../js/assets.js"></script>
+<script src="../js/scene.js"></script>
+<script>
+/* reference is 1672x941; my authoring space is 1600x900. Everything is
+   reported normalised (0..1 of width / height) so the two are comparable. */
+
+function getData(canvas) {
+  var w = canvas.width, h = canvas.height;
+  return { w: w, h: h, d: canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data };
+}
+
+function measure(canvas, opts) {
+  var w = canvas.width, h = canvas.height;
+  var img = getData(canvas), d = img.d;
+  var RED = function (r, g, b) { return r > 90 && r > g + 45 && r > b + 35 && g < 95 && b < 100; };
+  var PINKB = function (r, g, b) { return r > 150 && b > 95 && g < r - 55; };
+  var WHITE = function (r, g, b) { return r > 175 && g > 175 && b > 175; };
+
+  var box = { red: null, pink: null, white: null };
+  function acc(key, test, xlim) {
+    var n = 0, sx = 0, sy = 0, x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+    var lim = xlim ? Math.round(w * xlim) : w;
+    for (var y = 0; y < h; y++) for (var x = 0; x < lim; x++) {
+      var p = (y * w + x) * 4;
+      if (test(d[p], d[p + 1], d[p + 2])) {
+        n++; sx += x; sy += y;
+        if (x < x0) x0 = x; if (x > x1) x1 = x;
+        if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+    }
+    if (!n) { box[key] = null; return; }
+    box[key] = {
+      cx: +(sx / n / w).toFixed(4), cy: +(sy / n / h).toFixed(4),
+      rx: +(Math.sqrt(n / Math.PI) / w).toFixed(4),
+      box: [+(x0 / w).toFixed(4), +(y0 / h).toFixed(4), +(x1 / w).toFixed(4), +(y1 / h).toFixed(4)]
+    };
+  }
+  acc('red', RED, 0.6);
+  acc('pink', PINKB);
+  acc('white', WHITE, opts && opts.whiteLim ? opts.whiteLim : 1);
+  return box;
+}
+
+var refImg = new Image();
+var refC = document.createElement('canvas');
+var mineC = document.createElement('canvas');
+var sceneReady = false, refReady = false;
+
+function go() {
+  if (!sceneReady || !refReady) return;
+  refC.width = refImg.naturalWidth; refC.height = refImg.naturalHeight;
+  refC.getContext('2d').drawImage(refImg, 0, 0);
+
+  mineC.width = 1600; mineC.height = 900;
+  var mc = mineC.getContext('2d');
+  mc.fillStyle = '#000'; mc.fillRect(0, 0, 1600, 900);
+  var f = TVG_SCENE.fit(1600, 900);
+  mc.setTransform(f.scale, 0, 0, f.scale, f.ox, f.oy);
+  TVG_SCENE.draw(mc, 0);
+
+  var out = { ref: measure(refC, { whiteLim: 0.62 }), mine: measure(mineC, { whiteLim: 0.62 }) };
+  document.getElementById('diag').textContent = JSON.stringify(out, null, 1);
+  document.title = 'ready';
+}
+refImg.onload = function () { refReady = true; go(); };
+refImg.src = 'refs.png';
+TVG_SCENE.load(function () { sceneReady = true; go(); });
+</script>
+</body>
+</html>

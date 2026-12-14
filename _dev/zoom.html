@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>zoom</title>
+<style>
+html,body{margin:0;padding:0;background:#000;color:#fff;font:12px monospace}
+#out{display:block;image-rendering:pixelated}
+#stage{position:absolute;left:-4000px;top:0;width:1600px;height:900px}
+</style></head>
+<body>
+<div>top = mine &nbsp; bottom = reference</div>
+<canvas id="out"></canvas>
+<canvas id="stage"></canvas>
+<script src="../js/assets.js"></script>
+<script src="../js/scene.js"></script>
+<script src="../js/ascii.js"></script>
+<script>
+var q = {}; location.search.replace(/[?&]([^=]+)=([^&]*)/g, function (m, k, v) { q[k] = +v; });
+/* crop in reference-normalised coords (0..1) */
+var x0 = q.x || 0.6, y0 = q.y || 0.05, fw = q.w || 0.25, fh = q.h || 0.35, Z = q.z || 2.5;
+var a = new TVG_ASCII.Ascii(document.getElementById('stage'));
+var out = document.getElementById('out');
+var refImg = new Image();
+var rw = 1000, rh = 562;
+
+function go() {
+  var cw = Math.round(fw * 1600), ch = Math.round(fh * 900);
+  out.width = cw * Z; out.height = ch * Z * 2 + 6;
+  var c = out.getContext('2d');
+  c.imageSmoothingEnabled = false;
+  c.fillStyle = '#fff'; c.fillRect(0, ch * Z, out.width, 6);
+  a.angle = 0; a.time = 0;
+  a.render(0, false);
+  c.drawImage(document.getElementById('stage'), Math.round(x0 * 1600), Math.round(y0 * 900), cw, ch, 0, 0, cw * Z, ch * Z);
+  c.drawImage(refImg, Math.round(x0 * rw), Math.round(y0 * rh), Math.round(fw * rw), Math.round(fh * rh),
+    0, ch * Z + 6, cw * Z, ch * Z);
+  document.title = 'ready';
+}
+refImg.onload = function () { go(); };
+refImg.src = 'refs.png';
+</script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>analyze</title></head>
+<body>
+<pre id="out">loading…</pre>
+<script>
+var img = new Image();
+img.onload = function () {
+  var w = img.naturalWidth, h = img.naturalHeight;
+  var cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  var ctx = cv.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0);
+  var d = ctx.getImageData(0, 0, w, h).data;
+
+  function box(name, test) {
+    var x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1, n = 0, sx = 0, sy = 0;
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        var p = (y * w + x) * 4, r = d[p], g = d[p + 1], b = d[p + 2];
+        if (test(r, g, b)) {
+          n++; sx += x; sy += y;
+          if (x < x0) x0 = x; if (x > x1) x1 = x;
+          if (y < y0) y0 = y; if (y > y1) y1 = y;
+        }
+      }
+    }
+    return { name: name, w: w, h: h, n: n,
+      box: n ? [x0, y0, x1, y1] : null,
+      cx: n ? +(sx / n).toFixed(1) : 0,
+      cy: n ? +(sy / n).toFixed(1) : 0 };
+  }
+
+  var res = [];
+  res.push(box('pink',  function (r, g, b) { return r > 120 && b > 70 && g < r - 40; }));
+  res.push(box('blue',  function (r, g, b) { return b > 100 && b > r + 30; }));
+  res.push(box('red',   function (r, g, b) { return r > 90 && g < 70 && b < 80 && r > g + 50; }));
+  res.push(box('white', function (r, g, b) { return r > 190 && g > 190 && b > 190; }));
+
+  /* scan the horizontal centre line for white circle edges */
+  var line = [], my = h >> 1;
+  for (var x = 0; x < w; x++) {
+    var p = (my * w + x) * 4;
+    if (d[p] > 150 && d[p + 1] > 150 && d[p + 2] > 150) line.push(x);
+  }
+  res.push({ name: 'whiteline@y' + my, count: line.length,
+    first: line[0], last: line[line.length - 1] });
+
+  document.getElementById('out').textContent = JSON.stringify(res, null, 1);
+  document.title = 'ready';
+};
+img.onerror = function () { document.title = 'error'; };
+img.src = 'ref.png';
+</script>
+</body>
+</html>

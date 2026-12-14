@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>meas4</title>
+<style>
+html,body{margin:0;padding:0;background:#111;overflow:hidden}
+#diag{position:fixed;left:0;top:0;color:#0f0;font:11px monospace;background:#000;z-index:5;max-width:1100px;white-space:pre-wrap}
+</style></head>
+<body>
+<pre id="diag">…</pre>
+<script src="../js/assets.js"></script>
+<script>
+function boxOf(canvas, test, lims) {
+  var w = canvas.width, h = canvas.height;
+  var d = canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+  var n = 0, sx = 0, sy = 0, x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+  var lx = lims ? lims : [0, 0, 1, 1];
+  for (var y = Math.round(h * lx[1]); y < h * lx[3]; y++) {
+    for (var x = Math.round(w * lx[0]); x < w * lx[2]; x++) {
+      var p = (y * w + x) * 4;
+      if (test(d[p], d[p + 1], d[p + 2])) {
+        n++; sx += x; sy += y;
+        if (x < x0) x0 = x; if (x > x1) x1 = x;
+        if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+    }
+  }
+  if (!n) return null;
+  return { n: n, cx: +(sx / n).toFixed(1), cy: +(sy / n).toFixed(1), box: [x0, y0, x1, y1] };
+}
+
+var PINKB = function (r, g, b) { return r > 150 && b > 95 && g < r - 55; };
+var BLUEB = function (r, g, b) { return b > 100 && b > r + 30; };
+var REDLABEL = function (r, g, b) { return r > 80 && r > g + 40 && r > b + 30 && g < 100 && b < 110; };
+
+var couple = new Image(), vinyl = new Image(), refImg = new Image();
+var got = 0;
+function done() { if (++got < 3) return; run(); }
+couple.onload = done; vinyl.onload = done; refImg.onload = done;
+couple.src = TVG_ASSETS.couple;
+vinyl.src = TVG_ASSETS.vinyl;
+refImg.src = 'refs.png';
+
+function toCanvas(img) {
+  var c = document.createElement('canvas');
+  c.width = img.naturalWidth; c.height = img.naturalHeight;
+  c.getContext('2d').drawImage(img, 0, 0);
+  return c;
+}
+
+function run() {
+  var out = {};
+  var cc = toCanvas(couple);
+  out.coupleImg = { w: cc.width, h: cc.height, pink: boxOf(cc, PINKB), blue: boxOf(cc, BLUEB) };
+  var vc = toCanvas(vinyl);
+  out.vinylImg = { w: vc.width, h: vc.height, label: boxOf(vc, REDLABEL, [0.2, 0.2, 0.8, 0.8]) };
+  var rc = toCanvas(refImg);
+  out.ref = { w: rc.width, h: rc.height, label: boxOf(rc, REDLABEL, [0.15, 0.2, 0.5, 0.65]), pink: boxOf(rc, PINKB), blue: boxOf(rc, BLUEB) };
+  document.getElementById('diag').textContent = JSON.stringify(out, null, 1);
+  document.title = 'ready';
+}
+</script>
+</body>
+</html>

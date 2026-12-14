@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>analyze2</title></head>
+<body>
+<pre id="out">loading…</pre>
+<script>
+function load(src) {
+  return new Promise(function (res, rej) {
+    var i = new Image(); i.onload = function () { res(i); }; i.onerror = rej; i.src = src;
+  });
+}
+function pix(img) {
+  var cv = document.createElement('canvas');
+  cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+  var ctx = cv.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0);
+  return { w: cv.width, h: cv.height, d: ctx.getImageData(0, 0, cv.width, cv.height).data };
+}
+function centroid(P, test, x0, x1) {
+  var n = 0, sx = 0, sy = 0, bx0 = 1e9, by0 = 1e9, bx1 = -1, by1 = -1;
+  x0 = x0 || 0; x1 = x1 === undefined ? P.w : x1;
+  for (var y = 0; y < P.h; y++) for (var x = x0; x < x1; x++) {
+    var p = (y * P.w + x) * 4;
+    if (test(P.d[p], P.d[p + 1], P.d[p + 2])) {
+      n++; sx += x; sy += y;
+      if (x < bx0) bx0 = x; if (x > bx1) bx1 = x;
+      if (y < by0) by0 = y; if (y > by1) by1 = y;
+    }
+  }
+  return { n: n, cx: n ? +(sx / n).toFixed(1) : 0, cy: n ? +(sy / n).toFixed(1) : 0, box: n ? [bx0, by0, bx1, by1] : null };
+}
+var PINK = function (r, g, b) { return r > 120 && b > 70 && g < r - 40; };
+var BLUE = function (r, g, b) { return b > 100 && b > r + 30; };
+var REDL = function (r, g, b) { return r > 70 && g < 70 && b < 80 && r > g + 40 && Math.abs(g - b) < 45; };
+var WHITE = function (r, g, b) { return r > 170 && g > 170 && b > 170; };
+
+Promise.all([load('../assets/couple.jpg'), load('../assets/vinyl.jpg'), load('ref.png')]).then(function (a) {
+  var C = pix(a[0]), V = pix(a[1]), R = pix(a[2]);
+  var o = {};
+  o.couple = { w: C.w, h: C.h, pink: centroid(C, PINK), blue: centroid(C, BLUE) };
+  o.vinyl = { w: V.w, h: V.h, white: centroid(V, WHITE), redlabel: centroid(V, REDL) };
+  o.ref = {
+    w: R.w, h: R.h,
+    pink: centroid(R, PINK),
+    blue: centroid(R, BLUE),
+    redlabelLeft: centroid(R, REDL, 0, 900),
+    white: centroid(R, WHITE)
+  };
+  /* disc vertical/horizontal span through the red label centre */
+  var rl = o.ref.redlabelLeft;
+  if (rl.n) {
+    var x = Math.round(rl.cx), xspan = [null, null], yspan = [null, null];
+    for (var xx = 0; xx < R.w; xx++) { var p = (Math.round(rl.cy) * R.w + xx) * 4; if (R.d[p] + R.d[p + 1] + R.d[p + 2] > 90) { if (xspan[0] === null) xspan[0] = xx; xspan[1] = xx; } }
+    for (var yy = 0; yy < R.h; yy++) { var q = (yy * R.w + x) * 4; if (R.d[q] + R.d[q + 1] + R.d[q + 2] > 90) { if (yspan[0] === null) yspan[0] = yy; yspan[1] = yy; } }
+    o.ref.discSpanX = xspan; o.ref.discSpanY = yspan;
+  }
+  document.getElementById('out').textContent = JSON.stringify(o, null, 1);
+  document.title = 'ready';
+}).catch(function (e) { document.getElementById('out').textContent = 'ERR ' + e; document.title = 'error'; });
+</script>
+</body>
+</html>

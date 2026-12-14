@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>meas5</title></head>
+<body><pre id="diag">…</pre>
+<script>
+var img = new Image();
+img.onload = function () {
+  var c = document.createElement('canvas');
+  c.width = img.naturalWidth; c.height = img.naturalHeight;
+  var x = c.getContext('2d', { willReadFrequently: true });
+  x.drawImage(img, 0, 0);
+  var d = x.getImageData(0, 0, c.width, c.height).data;
+  var n = 0, sr = 0, sg = 0, sb = 0;         /* dark pixels */
+  var n2 = 0, sr2 = 0, sg2 = 0, sb2 = 0;     /* dark-ish pixels */
+  var mn = 999, mx = 0, sr3 = 0, sg3 = 0, sb3 = 0, n3 = 0;
+  for (var i = 0; i < d.length; i += 4) {
+    var r = d[i], g = d[i + 1], b = d[i + 2];
+    var m = Math.max(r, g, b);
+    if (m < 60) { n++; sr += r; sg += g; sb += b; }
+    if (m < 90) { n2++; sr2 += r; sg2 += g; sb2 += b; }
+    if (m < mn) mn = m;
+    if (m > mx) mx = m;
+  }
+  var out = {
+    w: c.width, h: c.height,
+    dark60: n ? [Math.round(sr / n), Math.round(sg / n), Math.round(sb / n)] : null,
+    pct60: +(100 * n / (d.length / 4)).toFixed(1),
+    dark90: n2 ? [Math.round(sr2 / n2), Math.round(sg2 / n2), Math.round(sb2 / n2)] : null,
+    pct90: +(100 * n2 / (d.length / 4)).toFixed(1),
+    maxChannel: mx, minChannel: mn
+  };
+  document.getElementById('diag').textContent = JSON.stringify(out);
+  document.title = 'ready';
+};
+img.src = '_dev/refs.png' === 'refs.png' ? 'refs.png' : 'refs.png';
+</script></body></html>

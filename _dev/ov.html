@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>ov</title>
+<style>html,body{margin:0;padding:0;background:#000}canvas{display:block}</style></head>
+<body>
+<canvas id="a" width="1000" height="563"></canvas>
+<script src="../js/assets.js"></script>
+<script src="../js/scene.js"></script>
+<script>
+var A = document.getElementById('a').getContext('2d');
+var refImg = new Image();
+var sceneReady = false, refReady = false;
+function go() {
+  if (!sceneReady || !refReady) return;
+  var off = document.createElement('canvas');
+  off.width = 1672; off.height = 941;
+  var c = off.getContext('2d');
+  c.fillStyle = '#000'; c.fillRect(0, 0, 1672, 941);
+  var f = TVG_SCENE.fit(1672, 941);
+  c.setTransform(f.scale, 0, 0, f.scale, f.ox, f.oy);
+  TVG_SCENE.draw(c, 0);
+  A.drawImage(off, 0, 0, 1000, 563);
+  A.globalAlpha = 0.5;
+  A.drawImage(refImg, 0, 0, 1000, 563);
+  A.globalAlpha = 1;
+  document.title = 'ready';
+}
+refImg.onload = function () { refReady = true; go(); };
+refImg.src = 'refs.png';
+TVG_SCENE.load(function () { sceneReady = true; go(); });
+</script>
+</body>
+</html>
